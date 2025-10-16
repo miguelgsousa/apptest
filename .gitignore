@@ -1,2 +1,41 @@
+# Dependencies
 node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment files
 .env
+.env.local
+.env.*.local
+server/.env
+mobile/.env
+
+# Logs
+logs/
+server/logs/
+*.log
+
+# Build outputs
+dist/
+build/
+server/dist/
+web/dist/
+
+# Database backups
+backups/
+server/backups/
+*.sql
+*.dump
+
+# IDE and system files
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Docker
+*.pid
+*.pid.lock

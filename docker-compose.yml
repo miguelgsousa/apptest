@@ -1,0 +1,115 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-tiktok_tracker}
+      POSTGRES_USER: ${DB_USER:-tiktok_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-tiktok_password}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-tiktok_user} -d ${DB_NAME:-tiktok_tracker}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  server:
+    build:
+      context: ./server
+      target: development
+    command: npm run dev
+    ports:
+      - "${SERVER_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://${DB_USER:-tiktok_user}:${DB_PASSWORD:-tiktok_password}@postgres:5432/${DB_NAME:-tiktok_tracker}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:19006,http://localhost:3000}
+      API_RATE_LIMIT: ${API_RATE_LIMIT:-100}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TIKTOK_API_KEY: ${TIKTOK_API_KEY:-}
+      TIKTOK_API_URL: ${TIKTOK_API_URL:-https://api.tiktok.example.com}
+      WORKER_ENABLED: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./server/src:/app/src
+      - ./server/logs:/app/logs
+      - /app/node_modules
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', (res) => process.exit(res.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  worker:
+    build:
+      context: ./server
+      target: development
+    command: npm run worker:start
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${DB_USER:-tiktok_user}:${DB_PASSWORD:-tiktok_password}@postgres:5432/${DB_NAME:-tiktok_tracker}
+      WORKER_PORT: ${WORKER_PORT:-3001}
+      WORKER_ENABLED: ${WORKER_ENABLED:-true}
+      WORKER_POLL_INTERVAL: ${WORKER_POLL_INTERVAL:-0 * * * *}
+      TIKTOK_API_KEY: ${TIKTOK_API_KEY:-}
+      TIKTOK_API_URL: ${TIKTOK_API_URL:-https://api.tiktok.example.com}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      server:
+        condition: service_healthy
+    ports:
+      - "${WORKER_PORT:-3001}:3001"
+    volumes:
+      - ./server/src:/app/src
+      - ./server/logs:/app/logs
+      - /app/node_modules
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/health', (res) => process.exit(res.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  web:
+    build:
+      context: .
+      dockerfile: ./web/Dockerfile
+      target: development
+    command: npx expo start --web --host 0.0.0.0
+    environment:
+      EXPO_PUBLIC_BASE_URL: http://localhost:${SERVER_PORT:-3000}
+      EXPO_PUBLIC_PROXY_BASE_URL: http://localhost:${SERVER_PORT:-3000}
+    ports:
+      - "${WEB_PORT:-19006}:19006"
+    volumes:
+      - ./mobile:/app
+      - /app/node_modules
+    depends_on:
+      - server
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    profiles:
+      - tools
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin123}
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
