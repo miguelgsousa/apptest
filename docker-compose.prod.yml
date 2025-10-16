@@ -1,0 +1,53 @@
+version: '3.9'
+
+services:
+  server:
+    build:
+      context: ./server
+      target: production
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATABASE_URL: ${DATABASE_URL}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      API_RATE_LIMIT: ${API_RATE_LIMIT:-100}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - server_logs:/app/logs
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  worker:
+    build:
+      context: ./server
+      target: production
+    command: npm run worker:prod
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      WORKER_PORT: ${WORKER_PORT:-3001}
+      WORKER_ENABLED: ${WORKER_ENABLED:-true}
+      WORKER_POLL_INTERVAL: ${WORKER_POLL_INTERVAL:-0 * * * *}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  web:
+    build:
+      context: .
+      dockerfile: ./web/Dockerfile
+      target: production
+    ports:
+      - "80:80"
+    restart: unless-stopped
+
+volumes:
+  server_logs:
